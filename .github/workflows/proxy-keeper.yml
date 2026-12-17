@@ -1,0 +1,180 @@
+name: Proxy keeper (keeps working YouTube proxies ready)
+
+# Runs on its own on GitHub every 10 minutes. It has nothing to do with downloading:
+# it only keeps good_proxies.txt full of proxies that can play YouTube right now.
+#   1) re-check every saved proxy (a failed one is checked a second time before it is dropped)
+#   2) if fewer than TARGET proxies work -> test fresh configs and add working ones
+#   3) commit good_proxies.txt only when the list really changed
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  push:                      # runs right after every upload, so the list is created immediately
+    branches: [ main ]
+    paths-ignore:
+      - 'good_proxies.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# never two keepers at the same time
+concurrency:
+  group: proxy-keeper
+  cancel-in-progress: false
+
+env:
+  YT_URL: "https://www.youtube.com/watch?v=kc9i9rP5wRM"
+  TARGET: "3"        # wanted number of working proxies in the list
+  KEEP_MAX: "8"      # never keep more than this many
+  PARALLEL: "8"      # configs tested at the same time
+  FRESH_BUDGET: "270" # seconds for testing fresh configs
+
+defaults:
+  run:
+    shell: bash {0}
+
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Download Xray-core and xray-knife
+        run: |
+          set -x
+          wget -q "https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip"
+          unzip -q Xray-linux-64.zip -d xray && chmod +x xray/xray
+          wget -q "https://github.com/lilendian0x00/xray-knife/releases/latest/download/Xray-knife-linux-64.zip"
+          unzip -q Xray-knife-linux-64.zip -d knife && chmod +x knife/xray-knife
+          ./xray/xray version | head -1
+
+      - name: Check saved proxies, refill with fresh ones if needed
+        run: |
+          touch good_proxies.txt
+          cp good_proxies.txt /tmp/old_list.txt
+
+          cat > fix_inbound.py <<'PY'
+          import json, sys
+          p = sys.argv[1]
+          port = int(sys.argv[2]) if len(sys.argv) > 2 else 10808
+          cfg = json.load(open(p))
+          cfg['inbounds'] = [{'listen': '127.0.0.1', 'port': port, 'protocol': 'socks', 'settings': {'auth': 'noauth', 'udp': True}}]
+          json.dump(cfg, open(p, 'w'))
+          PY
+
+          # test_one.sh <link> : prints "OK|<link>" on stdout if this proxy reaches YouTube AND the video is playable
+          # (reasons for failures go to stderr = the job log)
+          cat > test_one.sh <<'SH'
+          #!/bin/bash
+          link="$1"
+          host=$(echo "$link" | sed -E 's#^[a-z]+://[^@]+@([^:/?]+).*#\1#')
+          port=$((20000 + $$ % 30000))
+          d=$(mktemp -d)
+          ./knife/xray-knife parse -c "$link" --json > "$d/c.json" 2>/dev/null || { echo "  FAIL $host: parse" >&2; rm -rf "$d"; exit 1; }
+          python3 fix_inbound.py "$d/c.json" "$port" 2>/dev/null || { echo "  FAIL $host: inbound" >&2; rm -rf "$d"; exit 1; }
+          ./xray/xray run -c "$d/c.json" > "$d/x.log" 2>&1 &
+          XP=$!
+          sleep 1
+          RESP=$(curl --socks5 127.0.0.1:$port -s -o /dev/null -w "%{http_code}|%{url_effective}" --max-time 10 -L "https://www.youtube.com/" 2>/dev/null)
+          RC=$?
+          STATUS=${RESP%%|*}; FINAL=${RESP#*|}
+          PLAY="-"
+          if [ $RC -eq 0 ] && [ "$STATUS" = "200" ] && ! echo "$FINAL" | grep -q "/sorry"; then
+            PLAY=$(curl --socks5 127.0.0.1:$port -s --max-time 20 -L \
+              -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" \
+              "$YT_URL" 2>/dev/null | grep -o -m1 '"playabilityStatus":{"status":"[A-Z_]*"' | head -1 | sed -E 's/.*:"([A-Z_]+)"$/\1/')
+            [ -z "$PLAY" ] && PLAY="NONE"
+          fi
+          kill $XP 2>/dev/null; wait $XP 2>/dev/null
+          rm -rf "$d"
+          if [ "$PLAY" = "OK" ]; then
+            echo "  OK   $host" >&2
+            echo "OK|$link"
+            exit 0
+          fi
+          echo "  FAIL $host: curl=$RC http=$STATUS video=$PLAY" >&2
+          exit 1
+          SH
+          chmod +x test_one.sh
+
+          # run_tests <input-file> <output-file> : test all links in parallel, working ones are appended to output-file
+          run_tests() {
+            : > "$2"
+            tr -d '\r' < "$1" | grep -v '^$' | xargs -r -P "$PARALLEL" -d '\n' -n 1 ./test_one.sh > "$2.raw"
+            sed 's/^OK|//' "$2.raw" > "$2"
+          }
+
+          # ---------- 1) saved proxies ----------
+          saved_n=$(grep -c . good_proxies.txt)
+          echo "##### saved proxies: $saved_n"
+          run_tests good_proxies.txt /tmp/saved_ok.txt
+          # second chance for the ones that failed (a single timeout must not delete a good proxy)
+          grep -vxFf /tmp/saved_ok.txt good_proxies.txt | grep -v '^$' > /tmp/saved_failed.txt
+          if [ -s /tmp/saved_failed.txt ]; then
+            echo "##### second check of $(grep -c . /tmp/saved_failed.txt) failed saved proxies"
+            run_tests /tmp/saved_failed.txt /tmp/saved_ok2.txt
+            cat /tmp/saved_ok2.txt >> /tmp/saved_ok.txt
+          fi
+          # keep the original order
+          grep -xFf /tmp/saved_ok.txt good_proxies.txt | awk 'NF && !seen[$0]++' > /tmp/keep.txt
+          ok_n=$(grep -c . /tmp/keep.txt)
+          echo "saved proxies still working: $ok_n of $saved_n (target $TARGET)"
+
+          # ---------- 2) refill only if needed ----------
+          : > /tmp/new_ok.txt
+          if [ "$ok_n" -lt "$TARGET" ]; then
+            echo "##### fewer than $TARGET working -> testing fresh configs"
+            curl -sL "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Protocols/vless.txt" -o /tmp/vless.txt
+            echo "fresh configs downloaded: $(grep -c . /tmp/vless.txt)"
+            tr -d '\r' < /tmp/vless.txt | grep -v '^$' | grep -vxFf good_proxies.txt | shuf > /tmp/fresh.txt
+            START=$(date +%s)
+            need=$((TARGET - ok_n))
+            while [ "$(grep -c . /tmp/new_ok.txt)" -lt "$need" ] && [ -s /tmp/fresh.txt ]; do
+              [ $(( $(date +%s) - START )) -gt "$FRESH_BUDGET" ] && { echo "time budget reached"; break; }
+              head -n 40 /tmp/fresh.txt > /tmp/chunk.txt
+              tail -n +41 /tmp/fresh.txt > /tmp/fresh.rest && mv /tmp/fresh.rest /tmp/fresh.txt
+              run_tests /tmp/chunk.txt /tmp/chunk_ok.txt
+              cat /tmp/chunk_ok.txt >> /tmp/new_ok.txt
+            done
+            echo "new working proxies found: $(grep -c . /tmp/new_ok.txt)"
+          else
+            echo "enough working proxies -> no fresh test needed"
+          fi
+
+          # ---------- 3) build the final list ----------
+          { cat /tmp/keep.txt; cat /tmp/new_ok.txt; } | awk 'NF && !seen[$0]++' | head -n "$KEEP_MAX" > /tmp/final.txt
+          if [ ! -s /tmp/final.txt ] && [ -s /tmp/old_list.txt ]; then
+            echo "nothing works right now (maybe a runner/network problem) -> keeping the old list untouched"
+            cp /tmp/old_list.txt /tmp/final.txt
+          fi
+          echo "final list: $(grep -c . /tmp/final.txt) proxies"
+          {
+            echo "### Proxy keeper"
+            echo "- saved before: $saved_n, still working: $ok_n"
+            echo "- new added: $(grep -c . /tmp/new_ok.txt)"
+            echo "- list now: $(grep -c . /tmp/final.txt)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit the list (only if it changed)
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for try in 1 2 3 4; do
+            cp /tmp/final.txt good_proxies.txt
+            git add good_proxies.txt
+            if git diff --cached --quiet; then
+              echo "list unchanged - nothing to commit"
+              exit 0
+            fi
+            git commit -q -m "Proxy keeper: update good_proxies.txt [skip ci]"
+            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              echo "pushed"
+              exit 0
+            fi
+            echo "push rejected (a download run changed the list at the same time) -> retry $try"
+            git fetch -q origin "${GITHUB_REF_NAME}"
+            git reset -q --hard "origin/${GITHUB_REF_NAME}"
+          done
+          echo "could not push after 4 tries (the next run will try again)"

@@ -1,0 +1,36 @@
+# Gradle / build output
+.gradle/
+.kotlin/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Native build
+.cxx/
+.externalNativeBuild/
+*.o
+*.a
+
+# Local config - machine specific, never upload
+local.properties
+*.orig
+
+# Android Studio / IDE
+.idea/
+*.iml
+captures/
+.DS_Store
+
+# Built apps, signing keys, archives
+*.apk
+*.aab
+*.ap_
+*.jks
+*.keystore
+*.zip
+
+# Logs and temp files
+*.log
+build-portfolio-log.txt
+bp-*.txt
+bp-*.init.gradle
+github-upload-log.txt
