@@ -1,12 +1,13 @@
 # Proxy keeper status
 
-- Last scan (Tehran): **2026-12-18 01:06:51**
-- Next scan about: **01:16:40**
-- Working proxies: **3**
-- Run: [#1](https://github.com/mbfhdv-cell/pro-x-y/actions/runs/50098670900)
+- Last scan (Tehran): **2026-12-18 01:18:30**
+- Next scan about: **01:27:07**
+- Working proxies: **5**
+- Run: [#2](https://github.com/mbfhdv-cell/pro-x-y/actions/runs/50165376046)
 
 | Scan time (Tehran) | Trigger | Count | Hosts |
 |---|---|---|---|
+| 2026-12-18 01:18:30 | loop | 5 | 31.172.71.141 178.208.186.7 64.204.147.70 144.31.129.48 40.27.216.52  |
 | 2026-12-18 01:06:51 | loop | 3 | 45.8.147.155 31.172.71.141 178.208.186.7  |
 | 2026-12-18 00:56:50 | loop | 3 | 45.8.147.155 31.172.71.141 178.208.186.7  |
 | 2026-12-18 00:46:53 | loop | 3 | 45.8.147.155 31.172.71.141 178.208.186.7  |
