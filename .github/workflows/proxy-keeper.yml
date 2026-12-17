@@ -1,10 +1,6 @@
 name: Proxy keeper (keeps working YouTube proxies ready)
 
-# Runs on its own on GitHub every 10 minutes. It has nothing to do with downloading:
-# it only keeps good_proxies.txt full of proxies that can play YouTube right now.
-#   1) re-check every saved proxy (a failed one is checked a second time before it is dropped)
-#   2) if fewer than TARGET proxies work -> test fresh configs and add working ones
-#   3) commit good_proxies.txt only when the list really changed
+# Default method: GitHub schedule, one scan per run. Writes STATUS.md.
 on:
   schedule:
     - cron: '*/10 * * * *'
@@ -12,6 +8,7 @@ on:
     branches: [ main ]
     paths-ignore:
       - 'good_proxies.txt'
+      - 'STATUS.md'
   workflow_dispatch:
 
 permissions:
@@ -23,6 +20,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  INTERVAL: "600"    # seconds between scan starts
+  RUN_FOR: "0"       # one scan only
+  TRIGGER: ${{ github.event_name }}
   YT_URL: "https://www.youtube.com/watch?v=kc9i9rP5wRM"
   TARGET: "3"        # wanted number of working proxies in the list
   KEEP_MAX: "8"      # never keep more than this many
@@ -50,8 +50,12 @@ jobs:
           unzip -q Xray-knife-linux-64.zip -d knife && chmod +x knife/xray-knife
           ./xray/xray version | head -1
 
-      - name: Check saved proxies, refill with fresh ones if needed
+      - name: Scan and publish
         run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          scan() {
           touch good_proxies.txt
           cp good_proxies.txt /tmp/old_list.txt
 
@@ -156,25 +160,47 @@ jobs:
             echo "- new added: $(grep -c . /tmp/new_ok.txt)"
             echo "- list now: $(grep -c . /tmp/final.txt)"
           } >> "$GITHUB_STEP_SUMMARY"
+          }
 
-      - name: Commit the list (only if it changed)
-        run: |
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for try in 1 2 3 4; do
-            cp /tmp/final.txt good_proxies.txt
-            git add good_proxies.txt
-            if git diff --cached --quiet; then
-              echo "list unchanged - nothing to commit"
-              exit 0
-            fi
-            git commit -q -m "Proxy keeper: update good_proxies.txt [skip ci]"
-            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
-              echo "pushed"
-              exit 0
-            fi
-            echo "push rejected (a download run changed the list at the same time) -> retry $try"
-            git fetch -q origin "${GITHUB_REF_NAME}"
-            git reset -q --hard "origin/${GITHUB_REF_NAME}"
+          publish() {
+            local now next try hosts
+            for try in 1 2 3 4; do
+              git fetch -q origin "$GITHUB_REF_NAME" && git reset -q --hard "origin/$GITHUB_REF_NAME"
+              now=$(TZ=Asia/Tehran date '+%Y-%m-%d %H:%M:%S')
+              next=$(TZ=Asia/Tehran date -d "@$((CYCLE_START + INTERVAL))" '+%H:%M:%S')
+              cp /tmp/final.txt good_proxies.txt
+              hosts=$(sed -E 's#^[a-z]+://[^@]+@([^:/?]+).*#\1#' good_proxies.txt | tr '\n' ' ')
+              # history: newest first, last 36 scans (about 6 hours)
+              { echo "| $now | $TRIGGER | $(grep -c . good_proxies.txt) | $hosts |"
+                grep -E '^\| [0-9]{4}-' STATUS.md 2>/dev/null; } | head -n 36 > /tmp/history.txt
+              { echo "# Proxy keeper status"
+                echo
+                echo "- Last scan (Tehran): **$now**"
+                echo "- Next scan about: **$next**"
+                echo "- Working proxies: **$(grep -c . good_proxies.txt)**"
+                echo "- Run: [#$GITHUB_RUN_NUMBER]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+                echo
+                echo "| Scan time (Tehran) | Trigger | Count | Hosts |"
+                echo "|---|---|---|---|"
+                cat /tmp/history.txt
+              } > STATUS.md
+              git add good_proxies.txt STATUS.md
+              git commit -q -m "Proxy keeper: scan $now [skip ci]" || return 0
+              git push -q origin "HEAD:$GITHUB_REF_NAME" && { echo "published $now"; return 0; }
+              echo "push rejected -> retry $try"
+              sleep 5
+            done
+            echo "::warning::could not publish this scan"
+          }
+
+          END=$(( $(date +%s) + RUN_FOR ))
+          while :; do
+            CYCLE_START=$(date +%s)
+            echo "################ scan at $(TZ=Asia/Tehran date '+%H:%M:%S') ################"
+            git fetch -q origin "$GITHUB_REF_NAME" && git reset -q --hard "origin/$GITHUB_REF_NAME"
+            scan
+            publish
+            [ $(( CYCLE_START + INTERVAL )) -ge "$END" ] && break
+            wait_s=$(( CYCLE_START + INTERVAL - $(date +%s) ))
+            [ "$wait_s" -gt 0 ] && sleep "$wait_s"
           done
-          echo "could not push after 4 tries (the next run will try again)"
