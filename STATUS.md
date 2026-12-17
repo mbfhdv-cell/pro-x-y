@@ -1,12 +1,13 @@
 # Proxy keeper status
 
-- Last scan (Tehran): **2026-12-17 21:27:08**
-- Next scan about: **21:36:39**
+- Last scan (Tehran): **2026-12-17 21:37:02**
+- Next scan about: **21:46:39**
 - Working proxies: **5**
 - Run: [#1](https://github.com/mbfhdv-cell/pro-x-y/actions/runs/50098670900)
 
 | Scan time (Tehran) | Trigger | Count | Hosts |
 |---|---|---|---|
+| 2026-12-17 21:37:02 | loop | 5 | 5.34.178.120 45.8.147.155 zibanabz.jonsonvip.ir 31.172.71.141 178.208.186.7  |
 | 2026-12-17 21:27:08 | loop | 5 | 5.34.178.120 45.8.147.155 zibanabz.jonsonvip.ir 31.172.71.141 178.208.186.7  |
 | 2026-12-17 21:16:58 | loop | 5 | 5.34.178.120 45.8.147.155 zibanabz.jonsonvip.ir 31.172.71.141 178.208.186.7  |
 | 2026-12-17 21:06:58 | loop | 5 | 5.34.178.120 45.8.147.155 zibanabz.jonsonvip.ir 31.172.71.141 178.208.186.7  |
