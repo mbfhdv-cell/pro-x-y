@@ -1,12 +1,13 @@
 # Proxy keeper status
 
-- Last scan (Tehran): **2026-12-21 12:31:48**
-- Next scan about: **12:41:42**
+- Last scan (Tehran): **2026-12-21 12:41:51**
+- Next scan about: **12:51:42**
 - Working proxies: **3**
 - Run: [#17](https://github.com/mbfhdv-cell/pro-x-y/actions/runs/50759252126)
 
 | Scan time (Tehran) | Trigger | Count | Hosts |
 |---|---|---|---|
+| 2026-12-21 12:41:51 | loop | 3 | 82.22.99.7 tr.zweshop.ir leviko-it2833.shopingggg.ir  |
 | 2026-12-21 12:31:48 | loop | 3 | 82.22.99.7 tr.zweshop.ir leviko-it2833.shopingggg.ir  |
 | 2026-12-21 12:21:48 | loop | 3 | 82.22.99.7 tr.zweshop.ir leviko-it2833.shopingggg.ir  |
 | 2026-12-21 12:11:53 | loop | 3 | 82.22.99.7 tr.zweshop.ir leviko-it2833.shopingggg.ir  |
@@ -42,4 +43,3 @@
 | 2026-12-21 07:11:31 | loop | 3 | 82.22.99.7 tr.zweshop.ir leviko-it2833.shopingggg.ir  |
 | 2026-12-21 07:01:37 | loop | 3 | 82.22.99.7 tr.zweshop.ir leviko-it2833.shopingggg.ir  |
 | 2026-12-21 06:51:55 | loop | 3 | 82.22.99.7 tr.zweshop.ir leviko-it2833.shopingggg.ir  |
-| 2026-12-21 06:41:39 | loop | 3 | 170.62.194.104 82.22.99.7 tr.zweshop.ir  |
