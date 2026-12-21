@@ -1,12 +1,13 @@
 # Proxy keeper status
 
-- Last scan (Tehran): **2026-12-21 03:31:13**
-- Next scan about: **03:41:07**
+- Last scan (Tehran): **2026-12-21 03:41:14**
+- Next scan about: **03:51:07**
 - Working proxies: **4**
 - Run: [#15](https://github.com/mbfhdv-cell/pro-x-y/actions/runs/50681515224)
 
 | Scan time (Tehran) | Trigger | Count | Hosts |
 |---|---|---|---|
+| 2026-12-21 03:41:14 | loop | 4 | 170.62.194.104 wdefrer.iddns.ir 82.22.99.7 tr.zweshop.ir  |
 | 2026-12-21 03:31:13 | loop | 4 | 170.62.194.104 wdefrer.iddns.ir 82.22.99.7 tr.zweshop.ir  |
 | 2026-12-21 03:21:15 | loop | 4 | 170.62.194.104 wdefrer.iddns.ir 82.22.99.7 tr.zweshop.ir  |
 | 2026-12-21 03:11:14 | loop | 4 | 170.62.194.104 wdefrer.iddns.ir 82.22.99.7 tr.zweshop.ir  |
@@ -42,4 +43,3 @@
 | 2026-12-20 22:10:57 | loop | 3 | 170.62.194.104 wdefrer.iddns.ir 79.127.169.139  |
 | 2026-12-20 22:01:10 | loop | 3 | 170.62.194.104 wdefrer.iddns.ir 79.127.169.139  |
 | 2026-12-20 21:51:03 | loop | 4 | 170.62.194.104 wdefrer.iddns.ir 93.177.115.25 79.127.169.139  |
-| 2026-12-20 21:40:59 | loop | 5 | 170.62.194.104 wdefrer.iddns.ir 80.174.120.16 93.177.115.25 79.127.169.139  |
